@@ -55,6 +55,19 @@ export interface Healthz {
   readonly version?: string;
 }
 
+/**
+ * GET /info body. Served since portato v1.12.0 -- older daemons answer 404.
+ * Metadata only: never the config file itself.
+ */
+export interface Info {
+  // Integer version of the WHOLE daemon IPC contract, separate from the
+  // build version in Healthz. Bumped only on incompatible changes; 1 so far.
+  readonly protocol: number;
+  // Absolute path of the config the running daemon selected, a custom
+  // --config included.
+  readonly config_path: string;
+}
+
 // --- config.yaml mirror (GET /config bodies, PUT/POST /tubers bodies) ------
 // Source of truth: internal/config/config.go. User/Host/Port/Jumps/
 // SSHIdentity are derived (json:"-") and must NOT be round-tripped.

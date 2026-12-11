@@ -150,6 +150,17 @@ src/
   The extension surfaces `version` warning-only (src/daemonVersion.ts,
   `MIN_DAEMON_VERSION` 1.11.0; missing or unparseable versions warn and
   never block).
+- **`GET /info` -> `{"protocol":1,"config_path":"/abs/path/config.yaml"}`;
+  since daemon v1.12.0, behind the same bearer token as the rest of the IPC.**
+  The extension does not call it yet; `Info` in src/types.ts mirrors the body.
+  `protocol` versions the whole IPC contract, separate from the build
+  `version` in `/healthz`, and is bumped only on incompatible changes.
+  `config_path` is the absolute path of the config the running daemon
+  selected, a custom `--config` included -- the path `portato.openConfig`
+  computes on its own misses such a daemon. Daemons older than v1.12.0 (the
+  minimum supported 1.11.0 and the CI pin included) answer 404: treat it as
+  "older daemon", never as "daemon down", and never start a second daemon
+  over it; reject a `protocol` the code does not know.
 - **`PUT /tubers/{name}` replaces the tuber wholesale** -- the edit form must
   round-trip every field of the config Tuber or data is silently lost.
   `move` takes `?delta=+-N` in the query, no body, and **swaps** with the
