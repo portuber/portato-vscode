@@ -6,6 +6,7 @@ import {
   hostsForSelection,
   countImported,
   importArgv,
+  importPreviewArgv,
 } from "../importView.js";
 
 // Mirrors internal/cmd/import.go printImportPreview: columns padded with
@@ -114,4 +115,28 @@ test("importArgv keeps a dash-leading ssh pattern positional", () => {
   for (const host of ["-dash", "web"]) {
     assert.ok(argv.indexOf(host) > sep);
   }
+});
+
+test("importArgv carries the daemon's config as --config, ahead of the separator", () => {
+  assert.deepEqual(importArgv(["web"], "/srv/portato/custom.yaml"), [
+    "import",
+    "--config",
+    "/srv/portato/custom.yaml",
+    "--yes",
+    "--",
+    "web",
+  ]);
+  // An unknown path adds nothing: the CLI resolves its own default.
+  assert.deepEqual(importArgv(["web"], null), ["import", "--yes", "--", "web"]);
+});
+
+test("importPreviewArgv mirrors the real run's --config", () => {
+  assert.deepEqual(importPreviewArgv("/srv/portato/custom.yaml"), [
+    "import",
+    "--config",
+    "/srv/portato/custom.yaml",
+    "--all",
+    "--dry-run",
+  ]);
+  assert.deepEqual(importPreviewArgv(null), ["import", "--all", "--dry-run"]);
 });

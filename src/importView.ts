@@ -11,6 +11,8 @@
 // "(skip)" lines are recognized by prefix alone -- never by the em-dash the
 // CLI happens to print today.
 
+import { configArgs } from "./configPath";
+
 export interface ImportRow {
   /** Proposed tuber name (unique per plan). */
   name: string;
@@ -112,7 +114,17 @@ export function countImported(out: string): number {
  * Argv for the real `portato import` run. The `--` separator ends flag
  * parsing, so an ssh Host pattern that starts with "-" (e.g. "-dash")
  * stays a positional argument instead of being read as a cobra flag.
+ * A config path known from the daemon rides along as --config, ahead of
+ * the separator.
  */
-export function importArgv(hosts: string[]): string[] {
-  return ["import", "--yes", "--", ...hosts];
+export function importArgv(hosts: string[], configPath?: string | null): string[] {
+  return ["import", ...configArgs(configPath), "--yes", "--", ...hosts];
+}
+
+/**
+ * Argv of the `portato import --all --dry-run` preview. Same --config as the
+ * real run: the plan is computed against the file the write lands in.
+ */
+export function importPreviewArgv(configPath?: string | null): string[] {
+  return ["import", ...configArgs(configPath), "--all", "--dry-run"];
 }

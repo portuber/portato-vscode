@@ -7,9 +7,10 @@
 // @types/vscode because the alias lives in esbuild, not in tsconfig.
 //
 // Keep this file dependency-free and synchronous where possible: the stub
-// surface mirrors only what PortatoController touches at construction and
-// during connect/dispose. Anything else throws, so missing surface fails
-// loudly instead of silently passing.
+// surface mirrors only what PortatoController touches at construction,
+// during connect/dispose, and what the config-targeting commands (open
+// config, ssh import, doctor) read back. Anything else throws, so missing
+// surface fails loudly instead of silently passing.
 //
 // createOutputChannel honors `{ log: true }`: such channels carry the
 // LogOutputChannel level methods (recorded into logLines, never printed).
@@ -33,6 +34,12 @@ export const stubState = {
   channels: [] as OutputChannelStub[],
   /** terminals created so far */
   terminals: [] as TerminalStub[],
+  /** every showTextDocument call, in order */
+  documents: [] as Uri[],
+  /** showQuickPick answer: every non-separator item when true, else dismissed */
+  quickPickAll: false,
+  /** workspace.fs.stat implementation; undefined = reject, like an unreachable FS */
+  fsStat: undefined as ((uri: Uri) => Promise<{ type: number }>) | undefined,
 };
 
 export function resetStub(): void {
@@ -42,6 +49,9 @@ export function resetStub(): void {
   stubState.statusBarItems = [];
   stubState.channels = [];
   stubState.terminals = [];
+  stubState.documents = [];
+  stubState.quickPickAll = false;
+  stubState.fsStat = undefined;
 }
 
 /** last value sent via setContext(key); keys use a colon, e.g. "portato:viewState" or "portato:daemonRunning" */
@@ -114,6 +124,9 @@ export interface OutputChannelStub {
 
 export interface TerminalStub {
   name: string;
+  /** launch options as handed to createTerminal (the doctor command is asserted on them) */
+  shellPath: string | undefined;
+  shellArgs: string[] | undefined;
   disposed: boolean;
   show(): void;
   hide(): void;
@@ -204,9 +217,13 @@ export const window = {
     stubState.channels.push(ch);
     return ch;
   },
-  createTerminal(options: { name?: string }): TerminalStub {
+  createTerminal(
+    options: { name?: string; shellPath?: string; shellArgs?: string[] } = {},
+  ): TerminalStub {
     const term: TerminalStub = {
-      name: options?.name ?? "terminal",
+      name: options.name ?? "terminal",
+      shellPath: options.shellPath,
+      shellArgs: options.shellArgs,
       disposed: false,
       show() {},
       hide() {},
@@ -228,6 +245,19 @@ export const window = {
   showErrorMessage(msg: string): Promise<undefined> {
     record("error", msg);
     return Promise.resolve(undefined);
+  },
+  showTextDocument(uri: Uri): Promise<undefined> {
+    stubState.documents.push(uri);
+    return Promise.resolve(undefined);
+  },
+  // Quick picks answer wholesale: quickPickAll selects every real item,
+  // otherwise resolve-undefined = dismissed.
+  showQuickPick<T extends { kind?: number }>(items: readonly T[]): Promise<T[] | undefined> {
+    return Promise.resolve(
+      stubState.quickPickAll
+        ? items.filter((i) => i.kind !== QuickPickItemKind.Separator)
+        : undefined,
+    );
   },
   // The glue test never answers prompts; resolve-undefined = dismissed.
   showInputBox(): Promise<string | undefined> {
@@ -264,8 +294,9 @@ export const workspace = {
     readFile(): Promise<Uint8Array> {
       return Promise.reject(new Error("stub: workspace.fs.readFile"));
     },
-    stat(): Promise<{ type: number }> {
-      return Promise.reject(new Error("stub: workspace.fs.stat"));
+    stat(uri: Uri): Promise<{ type: number }> {
+      if (!stubState.fsStat) return Promise.reject(new Error("stub: workspace.fs.stat"));
+      return stubState.fsStat(uri);
     },
   },
   workspaceFolders: undefined,
@@ -320,6 +351,20 @@ export class Disposable {
     return new Disposable(() => {
       for (const d of items) d.dispose();
     });
+  }
+}
+
+// openConfigCommand tells "file missing" from any other stat failure by code.
+export class FileSystemError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+    this.name = "FileSystemError";
+  }
+  static FileNotFound(uri: Uri): FileSystemError {
+    return new FileSystemError("FileNotFound", `stub: ${uri.toString()} not found`);
   }
 }
 

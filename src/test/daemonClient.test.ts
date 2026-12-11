@@ -68,6 +68,23 @@ describe("DaemonClient", () => {
     assert.equal(daemon.requests[0]?.headers["authorization"], undefined);
   });
 
+  it("info returns the GET /info body verbatim", async (t) => {
+    const daemon = await startFakeDaemon({
+      dir,
+      handler: async (req, res) => {
+        await json(res, 200, { protocol: 1, config_path: "/etc/portato/config.yaml" });
+      },
+    });
+    t.after(async () => {
+      await daemon.close();
+    });
+    const client = await DaemonClient.create(daemon.socketPath);
+    t.after(() => client.destroy());
+    assert.deepEqual(await client.info(), { protocol: 1, config_path: "/etc/portato/config.yaml" });
+    assert.equal(daemon.requests[0]?.method, "GET");
+    assert.equal(daemon.requests[0]?.url, "/info");
+  });
+
   it("401 rotates the token: re-read once, retry once, then succeed", async (t) => {
     const daemon = await startFakeDaemon({
       dir,

@@ -9,7 +9,7 @@ import type { ChildProcess } from "node:child_process";
 import { DaemonClient, httpStatusOf } from "../daemonClient";
 import { tokenPath } from "../discovery";
 import { SseStream } from "../sse";
-import { isActive, type TuberStatus } from "../types";
+import { isActive, type Info, type TuberStatus } from "../types";
 import { moveSteps } from "../treeGroups";
 import { makeTempDir, sleep } from "./fakeDaemon";
 
@@ -157,6 +157,23 @@ describe("integration: real daemon (disposable)", { skip: !PORTATO }, () => {
     } finally {
       await fsp.writeFile(tokenFile, real);
     }
+  });
+
+  it("GET /info names the loaded config, or is a clean 404 before v1.12.0", async () => {
+    client = client ?? (await DaemonClient.create(sock));
+    let info: Info;
+    try {
+      info = await client.info();
+    } catch (e) {
+      // An older daemon has no /info route. That 404 means "unsupported
+      // contract", never "daemon down" -- the extension falls back to its
+      // computed path on exactly this answer.
+      assert.equal(httpStatusOf(e), 404);
+      return;
+    }
+    assert.equal(info.protocol, 1);
+    // Started without --config under XDG_CONFIG_HOME=cfgHome.
+    assert.equal(info.config_path, path.join(cfgHome, "portato", "config.yaml"));
   });
 
   it("GET /tubers reflects the config; SSE signals every state change", async () => {

@@ -2,7 +2,7 @@ import * as fsp from "node:fs/promises";
 import type { Readable } from "node:stream";
 import { tokenPath } from "./discovery";
 import { rawRequest, rawStream, type SocketTracker } from "./rawHttp";
-import type { Healthz, LogEntry, PortatoConfig, ConfigTuber, TuberStatus } from "./types";
+import type { Healthz, Info, LogEntry, PortatoConfig, ConfigTuber, TuberStatus } from "./types";
 
 // HTTP client over the daemon's unix socket. The transport mirrors
 // internal/client/client.go: every request attaches the bearer token read
@@ -148,6 +148,11 @@ export class DaemonClient {
 
   async healthz(): Promise<Healthz> {
     return (await this.request("/healthz")) as Healthz;
+  }
+
+  /** Runtime metadata (IPC protocol version, loaded config); 404 before v1.12.0. */
+  async info(): Promise<Info> {
+    return (await this.request("/info")) as Info;
   }
 
   async tubers(): Promise<TuberStatus[]> {

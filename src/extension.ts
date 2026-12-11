@@ -1,10 +1,10 @@
 import * as vscode from "vscode";
 import type { Readable } from "node:stream";
 import { homedir } from "node:os";
-import { join } from "node:path";
 import { DaemonClient, probeSocket, httpStatusOf } from "./daemonClient";
 import { planTunnelError, AuthEpisode } from "./errors";
-import { resolveSocketPath, configHome } from "./discovery";
+import { resolveSocketPath } from "./discovery";
+import { computedConfigPath, configArgs, daemonConfigPath } from "./configPath";
 import { settingOverride, startDaemon, stopDaemon, binaryPath, socketOverrideArgs } from "./daemonLifecycle";
 import { askLogLevel, LogsView, type LogLevel } from "./logsView";
 import { PromptCoordinator } from "./prompts";
@@ -28,6 +28,7 @@ import {
   hostsForSelection,
   countImported,
   importArgv,
+  importPreviewArgv,
   type ImportRow,
 } from "./importView";
 
@@ -1022,12 +1023,16 @@ export class PortatoController implements vscode.Disposable {
    * block imports the whole block (the pick says so). The real run passes
    * the deduplicated hosts as argv through execFile (no shell) with --yes;
    * importArgv puts them after `--` so a pattern that starts with "-" is
-   * never read as a flag. It writes config.yaml directly, and the daemon's
-   * own config watcher + the SSE refresh surface the new tunnels without
-   * any extension-side filewatcher.
+   * never read as a flag. It writes config.yaml directly -- the one the
+   * daemon loaded, when GET /info names it (src/configPath.ts) -- and the
+   * daemon's own config watcher + the SSE refresh surface the new tunnels
+   * without any extension-side filewatcher.
    */
   async importSshCommand(): Promise<void> {
-    const dry = await runCliCapture(binaryPath(), ["import", "--all", "--dry-run"]);
+    // The plan is computed against the daemon's config and the write lands
+    // in it. null = unknown; the CLI then resolves its own default, as before.
+    const configPath = await daemonConfigPath(this.client);
+    const dry = await runCliCapture(binaryPath(), importPreviewArgv(configPath));
     if (dry.code !== 0) {
       void vscode.window.showErrorMessage(
         vscode.l10n.t("portato: import failed: {0}", dry.stderr.trim() || dry.stdout.trim()),
@@ -1076,7 +1081,7 @@ export class PortatoController implements vscode.Disposable {
       new Set(chosen.flatMap((c) => (c.row ? [c.row.name] : []))),
     );
     if (hosts.length === 0) return;
-    const res = await runCliCapture(binaryPath(), importArgv(hosts));
+    const res = await runCliCapture(binaryPath(), importArgv(hosts, configPath));
     if (res.code !== 0) {
       void vscode.window.showErrorMessage(
         vscode.l10n.t("portato: import failed: {0}", res.stderr.trim() || res.stdout.trim()),
@@ -1098,11 +1103,12 @@ export class PortatoController implements vscode.Disposable {
    * terminal on the exit code. isTransient keeps a window reload from
    * resurrecting the session (--probe really dials every host).
    */
-  doctorCommand(probe: boolean): void {
+  async doctorCommand(probe: boolean): Promise<void> {
     const args = ["doctor"];
     if (probe) args.push("--probe");
-    // Check the same daemon this extension talks to when an override is set.
-    args.push(...socketOverrideArgs());
+    // Check the same daemon this extension talks to when an override is
+    // set, and the config that daemon loaded when it can say (GET /info).
+    args.push(...socketOverrideArgs(), ...configArgs(await daemonConfigPath(this.client)));
     const terminal = vscode.window.createTerminal({
       name: probe ? "portato doctor --probe" : "portato doctor",
       shellPath: "/bin/sh",
@@ -1118,14 +1124,15 @@ export class PortatoController implements vscode.Disposable {
   }
 
   /**
-   * Palette: open the daemon's config.yaml. The path is computed from the
-   * same ConfigHome logic discovery uses; a daemon started with a custom
-   * --config is invisible to the extension, so this is our best truth.
+   * Palette: open the daemon's config.yaml. The daemon names the file it
+   * loaded (GET /info, src/configPath.ts); without an answer -- daemon
+   * down, or older than v1.12.0 -- the default location derived like
+   * discovery's marker is our best truth.
    * A missing file is info (the daemon creates it on first start); any
    * other failure to reach or open it is a real error.
    */
   async openConfigCommand(): Promise<void> {
-    const file = join(configHome(), "portato", "config.yaml");
+    const file = (await daemonConfigPath(this.client)) ?? computedConfigPath();
     const uri = vscode.Uri.file(file);
     try {
       await vscode.workspace.fs.stat(uri);

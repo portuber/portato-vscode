@@ -109,6 +109,7 @@ src/
   identityPaths.ts    identity-passphrase candidate paths for a tunnel (pure)
   cliRun.ts           one-shot portato CLI invocations: async execFile, no shell
   importView.ts       pure parsing of `portato import --dry-run` + block selection math
+  configPath.ts       daemon's config path: /info config_path, computed fallback, --config
   treeProvider.ts     TreeDataProvider: five states, tag grouping, filter, DnD reorder
   treeGroups.ts       pure grouping/filter visibility/move-delta math
   tuberFormFields.ts  pure add/edit form: prefill, tag parsing, body merge, deep-compare
@@ -152,15 +153,16 @@ src/
   never block).
 - **`GET /info` -> `{"protocol":1,"config_path":"/abs/path/config.yaml"}`;
   since daemon v1.12.0, behind the same bearer token as the rest of the IPC.**
-  The extension does not call it yet; `Info` in src/types.ts mirrors the body.
-  `protocol` versions the whole IPC contract, separate from the build
-  `version` in `/healthz`, and is bumped only on incompatible changes.
-  `config_path` is the absolute path of the config the running daemon
-  selected, a custom `--config` included -- the path `portato.openConfig`
-  computes on its own misses such a daemon. Daemons older than v1.12.0 (the
-  minimum supported 1.11.0 and the CI pin included) answer 404: treat it as
-  "older daemon", never as "daemon down", and never start a second daemon
-  over it; reject a `protocol` the code does not know.
+  `Info` in src/types.ts mirrors the body. `protocol` versions the whole
+  IPC contract, separate from the build `version` in `/healthz`, and is
+  bumped only on incompatible changes. `config_path` is the absolute path
+  of the config the running daemon selected, a custom `--config` included.
+  `portato.openConfig`, the ssh import and `doctor` act on it
+  (src/configPath.ts: only `protocol` 1 is trusted; anything else falls
+  back to the behavior from before `/info`). Daemons older than v1.12.0
+  (the minimum supported 1.11.0 and the CI pin included) answer 404: treat
+  it as "older daemon", never as "daemon down", and never start a second
+  daemon over it; reject a `protocol` the code does not know.
 - **`PUT /tubers/{name}` replaces the tuber wholesale** -- the edit form must
   round-trip every field of the config Tuber or data is silently lost.
   `move` takes `?delta=+-N` in the query, no body, and **swaps** with the
@@ -189,7 +191,11 @@ src/
   reimplemented extension-side. `portato import` runs through
   `src/cliRun.ts` (async execFile, argv only, no shell) and writes
   config.yaml directly; the daemon's own watcher reloads it and the SSE
-  refresh picks the tunnels up -- no extension-side filewatcher.
+  refresh picks the tunnels up -- no extension-side filewatcher. Both
+  the import and `doctor` get `--config <config_path>` from GET /info
+  (src/configPath.ts) when the daemon names its config, so they act on
+  the file the daemon watches; without that answer the CLI default rules,
+  as before.
   `portato doctor` runs in a transient VS Code terminal (argv-only launch
   through a tiny sh wrapper that parks the exit code) so its report stays
   readable after the run.
