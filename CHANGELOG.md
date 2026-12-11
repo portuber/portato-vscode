@@ -211,9 +211,23 @@ context actions, new settings, and mitigations for known daemon bugs.
   forget-identity call is now tolerated like store when the daemon
   reports a missing keyring backend.
 
+## [0.3.2] - 2026-12-11
+
+### Changed
+
+- Development and CI tooling refresh, no runtime changes: TypeScript 6.0
+  (`tsconfig.json` now lists `types: ["node"]`, since 6.0 no longer
+  auto-includes global `@types` packages), typescript-eslint 8.75, eslint
+  10.16, `@vscode/vsce` 4.1.1 and `ovsx` 1.4.0; the SHA-pinned setup-node
+  moves to v7.2.0 and action-gh-release to v3.0.5. `@types/vscode` is
+  pinned to `~1.90.0` so the compiler accepts only the APIs of the
+  minimum supported VS Code, and Dependabot no longer proposes its bumps:
+  the typings move only together with `engines.vscode`.
+
 [0.1.0]: https://github.com/portuber/portato-vscode/releases/tag/v0.1.0
 [0.1.1]: https://github.com/portuber/portato-vscode/releases/tag/v0.1.1
 [0.1.2]: https://github.com/portuber/portato-vscode/releases/tag/v0.1.2
 [0.2.0]: https://github.com/portuber/portato-vscode/releases/tag/v0.2.0
 [0.3.0]: https://github.com/portuber/portato-vscode/releases/tag/v0.3.0
 [0.3.1]: https://github.com/portuber/portato-vscode/releases/tag/v0.3.1
+[0.3.2]: https://github.com/portuber/portato-vscode/releases/tag/v0.3.2
