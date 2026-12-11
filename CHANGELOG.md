@@ -224,6 +224,22 @@ context actions, new settings, and mitigations for known daemon bugs.
   minimum supported VS Code, and Dependabot no longer proposes its bumps:
   the typings move only together with `engines.vscode`.
 
+## [0.3.3] - 2026-12-11
+
+### Fixed
+
+- **Portato: Open Portato Config**, **Portato: Import Forwards from SSH
+  Config** and the **Portato: Run Portato Doctor** commands act on the
+  config the running daemon loaded instead of the default location
+  computed from the extension host's environment. The daemon reports
+  that path since portato v1.12.0 (`GET /info`, `config_path`). For a
+  daemon started with a custom `--config`, or under an `XDG_CONFIG_HOME`
+  the extension host does not see (a GUI-launched VS Code on macOS may
+  not inherit shell exports), the import used to report success while
+  writing the default file (creating it with the example tunnel), and
+  open-config opened or reported missing the wrong one. With an older
+  daemon, or none running, the commands behave as before.
+
 [0.1.0]: https://github.com/portuber/portato-vscode/releases/tag/v0.1.0
 [0.1.1]: https://github.com/portuber/portato-vscode/releases/tag/v0.1.1
 [0.1.2]: https://github.com/portuber/portato-vscode/releases/tag/v0.1.2
@@ -231,3 +247,4 @@ context actions, new settings, and mitigations for known daemon bugs.
 [0.3.0]: https://github.com/portuber/portato-vscode/releases/tag/v0.3.0
 [0.3.1]: https://github.com/portuber/portato-vscode/releases/tag/v0.3.1
 [0.3.2]: https://github.com/portuber/portato-vscode/releases/tag/v0.3.2
+[0.3.3]: https://github.com/portuber/portato-vscode/releases/tag/v0.3.3
